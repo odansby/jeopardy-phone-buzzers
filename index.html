@@ -27,6 +27,7 @@ footer{text-align:center;color:#9db2ce;font-size:11px;padding:16px}
 .modal{position:fixed;inset:0;background:#020b19df;display:none;align-items:center;justify-content:center;padding:18px;z-index:5}.modal.show{display:flex}
 .dialog{width:min(900px,100%);max-height:92vh;overflow:auto;background:linear-gradient(150deg,#245d3d,#10251b);border:2px solid var(--gold);border-radius:18px;padding:clamp(20px,4vw,42px);text-align:center;box-shadow:0 20px 80px #0009}
 .eyebrow{color:var(--gold);font-weight:900;letter-spacing:.16em;font-size:13px}.points{font-size:14px;color:#b8cce6;margin-top:7px}.question{font-size:clamp(23px,4vw,38px);line-height:1.3;font-weight:800;margin:28px auto;max-width:780px}
+.timer-panel{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin:10px auto 22px;padding:12px 16px;background:#071b12aa;border:1px solid #e8c56a88;border-radius:12px;max-width:520px}.timer-display{font-size:clamp(34px,6vw,52px);font-weight:900;font-variant-numeric:tabular-nums;color:var(--gold);min-width:105px}.timer-display.urgent{color:#ff7777}.timer-controls{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}.timer-controls button{min-width:88px}.timer-status{width:100%;font-size:12px;color:#d9e4d8;min-height:15px}
 .answer{display:none;color:var(--gold);font-size:clamp(22px,3.4vw,34px);font-weight:900;margin:24px 0}.answer.visible{display:block}
 .modal-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:24px}
 .modal-actions button{min-width:130px}.assign{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:18px}.assign select{background:#fff;color:#14233c;padding:10px;border-radius:8px;border:0}
@@ -105,6 +106,11 @@ footer{text-align:center;color:#9db2ce;font-size:11px;padding:16px}
  <div class="dialog">
   <div class="eyebrow" id="modalCategory"></div><div class="points" id="modalPoints"></div>
   <div class="question" id="modalQuestion"></div>
+  <div class="timer-panel" aria-label="30 second question timer">
+   <div class="timer-display" id="questionTimer" aria-live="off">0:30</div>
+   <div class="timer-controls"><button class="gold" id="startTimer">Start</button><button class="btn" id="pauseTimer" disabled>Pause</button><button class="btn" id="resetTimer">Reset</button></div>
+   <div class="timer-status" id="timerStatus" aria-live="polite">30-second timer ready</div>
+  </div>
   <div class="answer" id="modalAnswer"></div>
   <img class="answer-photo" id="answerPhoto" alt="Funny answer reveal photo">
   <div class="modal-actions">
@@ -200,6 +206,7 @@ function refreshTeamSelects(){
  });
 }
 function openClue(ci,ri){
+ resetQuestionTimer();
  active={ci,ri,key:ci+"-"+ri,points:(ri+1)*100};
  const c=data.categories[ci].clues[ri];
  document.getElementById("modalCategory").textContent=data.categories[ci].category;
@@ -212,7 +219,17 @@ function openClue(ci,ri){
  document.getElementById("clueModal").classList.add("show");
  refreshTeamSelects();
 }
-function closeClue(){if(active)used.add(active.key);document.getElementById("clueModal").classList.remove("show");active=null;renderBoard()}
+function closeClue(){stopQuestionTimer();if(active)used.add(active.key);document.getElementById("clueModal").classList.remove("show");active=null;renderBoard()}
+// Optional 30-second countdown for each clue. It starts when the host presses Start.
+let questionSeconds=30, questionTimerInterval=null;
+function renderQuestionTimer(){const display=$("questionTimer");if(!display)return;display.textContent="0:"+String(questionSeconds).padStart(2,"0");display.classList.toggle("urgent",questionSeconds<=5);}
+function stopQuestionTimer(){if(questionTimerInterval!==null){clearInterval(questionTimerInterval);questionTimerInterval=null;}if($("pauseTimer"))$("pauseTimer").disabled=true;if($("startTimer"))$("startTimer").disabled=false;}
+function resetQuestionTimer(){stopQuestionTimer();questionSeconds=30;renderQuestionTimer();if($("timerStatus"))$("timerStatus").textContent="30-second timer ready";}
+function startQuestionTimer(){if(questionTimerInterval!==null||questionSeconds<=0)return;$("startTimer").disabled=true;$("pauseTimer").disabled=false;$("timerStatus").textContent="Time is running!";questionTimerInterval=setInterval(()=>{questionSeconds=Math.max(0,questionSeconds-1);renderQuestionTimer();if(questionSeconds===0){stopQuestionTimer();$("timerStatus").textContent="Time's up!";try{const AudioCtx=window.AudioContext||window.webkitAudioContext;if(AudioCtx){const ctx=new AudioCtx(),osc=ctx.createOscillator(),gain=ctx.createGain();osc.connect(gain);gain.connect(ctx.destination);osc.frequency.value=880;gain.gain.value=0.12;osc.start();osc.stop(ctx.currentTime+0.45);osc.onended=()=>ctx.close();}}catch(e){}}},1000);}
+$("startTimer").onclick=startQuestionTimer;
+$("pauseTimer").onclick=()=>{stopQuestionTimer();$("timerStatus").textContent="Timer paused";};
+$("resetTimer").onclick=resetQuestionTimer;
+
 document.getElementById("showAnswer").onclick=()=>{const a=document.getElementById("modalAnswer");a.classList.toggle("visible");const p=document.getElementById("answerPhoto");if(a.classList.contains("visible")){const src=ANSWER_PHOTOS[active.ci+"-"+active.ri];if(src){p.src=src;p.classList.add("visible")}}else{p.classList.remove("visible")}document.getElementById("showAnswer").textContent=a.classList.contains("visible")?"Hide Answer":"Show Answer"};
 document.getElementById("closeClue").onclick=closeClue;
 document.getElementById("awardPoints").onclick=()=>{if(active){changeScore(Number(document.getElementById("teamSelect").value),active.points)}};
