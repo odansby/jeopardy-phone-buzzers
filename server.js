@@ -25,7 +25,7 @@ wss.on('connection',ws=>{
     let m;try{m=JSON.parse(raw.toString())}catch{return;}
     if(m.type==='createRoom'){
       let code;do{code=randomCode()}while(rooms.has(code));
-      const room={code,host:ws,clients:new Set([ws]),teams:Array.isArray(m.teams)?m.teams.slice(0,6):['Team 1','Team 2'],open:false,locked:new Set(),winner:null};
+      const room={code,host:ws,clients:new Set([ws]),teams:Array.isArray(m.teams)?m.teams.slice(0,6):['Team 1','Team 2'],open:false,locked:new Set(),winner:null,finalStage:'closed',finalWagers:{},finalAnswers:{}};
       ws.room=code;ws.role='host';rooms.set(code,room);send(ws,{type:'roomCreated',room:code});send(ws,roomState(room));return;
     }
     const room=rooms.get(ws.room || m.room);
@@ -39,6 +39,10 @@ wss.on('connection',ws=>{
     if(m.type==='setTeams'&&ws===room.host){room.teams=(m.teams||[]).slice(0,6);broadcast(room,roomState(room));return;}
     if(m.type==='openBuzzers'&&ws===room.host){room.open=true;room.winner=null;room.locked.clear();broadcast(room,{type:'buzzState',open:true});for(const c of room.clients)if(c.role==='player')send(c,{type:'playerState',message:'BUZZERS ARE OPEN!',canBuzz:true});return;}
     if(m.type==='closeBuzzers'&&ws===room.host){room.open=false;broadcast(room,{type:'buzzState',open:false});for(const c of room.clients)if(c.role==='player')send(c,{type:'playerState',message:'Buzzers are closed. Wait for the host…',canBuzz:false});return;}
+    if(m.type==='finalStage'&&ws===room.host){room.finalStage=m.stage||'closed';if(room.finalStage==='wagers'){room.finalWagers={};room.finalAnswers={};room.finalScores=(m.scores||[]).map(x=>Math.max(0,Number(x)||0));}broadcast(room,{type:'finalStage',stage:room.finalStage,scores:m.scores||[]});return;}
+    if(m.type==='finalReset'&&ws===room.host){room.finalStage='closed';room.finalWagers={};room.finalAnswers={};broadcast(room,{type:'finalStage',stage:'closed'});return;}
+    if(m.type==='finalWager'&&ws.role==='player'&&room.finalStage==='wagers'&&room.finalWagers[ws.teamIndex]===undefined){const wager=Number(m.wager),max=room.finalScores?.[ws.teamIndex]??0;if(!Number.isInteger(wager)||wager<0||wager>max){send(ws,{type:'finalWagerAck',message:'Invalid wager. Enter a whole number from 0 to '+max+'.',accepted:false});return;}room.finalWagers[ws.teamIndex]=wager;send(ws,{type:'finalWagerAck',message:'Wager locked. Only the host can see it.',accepted:true});send(room.host,{type:'finalWagerSubmitted',teamIndex:ws.teamIndex,wager});return;}
+    if(m.type==='finalAnswer'&&ws.role==='player'&&room.finalStage==='question'&&room.finalAnswers[ws.teamIndex]===undefined){const answer=String(m.answer||'').trim().slice(0,500);if(!answer)return;room.finalAnswers[ws.teamIndex]=answer;send(ws,{type:'finalAnswerAck',message:'Answer submitted privately.',accepted:true});send(room.host,{type:'finalAnswerSubmitted',teamIndex:ws.teamIndex,answer});return;}
     if(m.type==='lockTeam'&&ws===room.host){room.locked.add(Number(m.teamIndex));room.winner=null;room.open=true;broadcast(room,{type:'lockedOut',teamIndex:Number(m.teamIndex)});broadcast(room,{type:'buzzState',open:true});for(const c of room.clients)if(c.role==='player')send(c,{type:'playerState',message:room.locked.has(c.teamIndex)?'You are locked out for this question.':'Another chance! Buzz if you know it.',canBuzz:!room.locked.has(c.teamIndex)});return;}
     if(m.type==='buzz'&&ws.role==='player'&&room.open&&!room.locked.has(ws.teamIndex)&&room.winner===null){room.winner=ws.teamIndex;room.open=false;broadcast(room,{type:'buzz',teamIndex:ws.teamIndex,teamName:room.teams[ws.teamIndex]});for(const c of room.clients)if(c.role==='player')send(c,{type:'playerState',message:c.teamIndex===ws.teamIndex?'You buzzed first! Wait for the host.':'Someone buzzed first. Wait for the host…',canBuzz:false});return;}
     if(m.type==='endRoom'&&ws===room.host){broadcast(room,{type:'roomClosed'});for(const c of room.clients)c.close();rooms.delete(room.code);return;}

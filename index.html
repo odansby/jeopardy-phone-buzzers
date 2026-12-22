@@ -124,6 +124,7 @@ footer{text-align:center;color:#9db2ce;font-size:11px;padding:16px}
    <button class="danger" id="wrongBuzzerWinner">Incorrect</button>
   </div>
   <p class="small">Choose a team and mark its response. If a phone-buzzer team has buzzed in, these buttons apply to that team automatically. Correct adds the clue value; Incorrect subtracts it.</p>
+  <p class="small" id="scoreFeedback" aria-live="polite">Open a clue, select a team, then choose Correct or Incorrect.</p>
  </div>
 </div>
 
@@ -322,7 +323,7 @@ document.getElementById("finalButton").onclick=()=>{
  $('finalIntro').hidden=false;$('finalWagerStage').hidden=true;$('finalQuestionStage').hidden=true;
  $('finalModal').classList.add('show');sendBuzzer({type:'finalReset'});
 };
-$('startFinalWagers').onclick=()=>{if(!buzzerRoom){alert('To collect private wagers and answers, first create a phone room and have every team join.');return;}finalStage='wagers';$('finalIntro').hidden=true;$('finalWagerStage').hidden=false;updateFinalStatus();sendBuzzer({type:'finalStage',stage:'wagers',scores:teams.map(t=>t.score)});};
+$('startFinalWagers').onclick=()=>{if(!buzzerRoom){alert('First choose Phone Buzzers → Create Room, then have every team join on its phone. Return here and click Next — Wagers.');return;}finalStage='wagers';$('finalIntro').hidden=true;$('finalWagerStage').hidden=false;updateFinalStatus();sendBuzzer({type:'finalStage',stage:'wagers',scores:teams.map(t=>t.score)});};
 $('backFinalIntro').onclick=()=>{$('finalWagerStage').hidden=true;$('finalIntro').hidden=false;};
 $('revealFinalQuestion').onclick=()=>{if(Object.keys(finalWagers).length!==teams.length)return;finalStage='question';$('finalWagerStage').hidden=true;$('finalQuestionStage').hidden=false;updateFinalStatus();sendBuzzer({type:'finalStage',stage:'question',question:data.final.question,category:data.final.category});};
 $('showFinalAnswer').onclick=()=>{const a=$('finalAnswer');a.classList.toggle('visible');const p=$('finalPhoto');if(a.classList.contains('visible')&&FINAL_PHOTO){p.src=FINAL_PHOTO;p.classList.add('visible')}else p.classList.remove('visible')};
@@ -359,12 +360,26 @@ $('endRoom').onclick=()=>{sendBuzzer({type:'endRoom'});buzzerRoom=null;hostBuzze
 $('copyRoomLink').onclick=async()=>{const u=location.origin+location.pathname+'?join='+encodeURIComponent(buzzerRoom||'');try{await navigator.clipboard.writeText(u);$('copyRoomLink').textContent='Copied!';}catch{$('roomUrl').textContent=u;}};
 $('openPhoneBuzzers').onclick=()=>{if(buzzerRoom){buzzerWinner=null;$('buzzerWinner').hidden=true;sendBuzzer({type:'openBuzzers'});buzzerEnabled=true;updateHostBuzzerUI();}};
 $('lockPhoneBuzzers').onclick=()=>{sendBuzzer({type:'closeBuzzers'});buzzerEnabled=false;updateHostBuzzerUI();};
-$('wrongBuzzerWinner').onclick=()=>{if(!active)return;const target=buzzerWinner!==null?buzzerWinner:Number($('teamSelect').value);changeScore(target,-active.points);if(buzzerWinner!==null){sendBuzzer({type:'lockTeam',teamIndex:buzzerWinner});buzzerWinner=null;$('buzzerWinner').hidden=true;sendBuzzer({type:'openBuzzers'});buzzerEnabled=true;updateHostBuzzerUI();}};
-$('awardBuzzerWinner').onclick=()=>{if(!active)return;const target=buzzerWinner!==null?buzzerWinner:Number($('teamSelect').value);changeScore(target,active.points);if(buzzerWinner!==null){sendBuzzer({type:'closeBuzzers'});buzzerEnabled=false;buzzerWinner=null;$('buzzerWinner').hidden=true;updateHostBuzzerUI();}};
+$('wrongBuzzerWinner').onclick=()=>{
+ if(!active){$('scoreFeedback').textContent='Open a clue first, then mark the answer.';return;}
+ const target=buzzerWinner!==null?buzzerWinner:Number($('teamSelect').value);
+ if(!Number.isInteger(target)||!teams[target]){$('scoreFeedback').textContent='Choose a team first.';return;}
+ changeScore(target,-active.points);
+ $('scoreFeedback').textContent=teams[target].name+' marked incorrect: −'+formatScore(active.points)+'. New score: '+formatScore(teams[target].score);
+ if(buzzerWinner!==null){sendBuzzer({type:'lockTeam',teamIndex:buzzerWinner});buzzerWinner=null;$('buzzerWinner').hidden=true;sendBuzzer({type:'openBuzzers'});buzzerEnabled=true;updateHostBuzzerUI();}
+};
+$('awardBuzzerWinner').onclick=()=>{
+ if(!active){$('scoreFeedback').textContent='Open a clue first, then mark the answer.';return;}
+ const target=buzzerWinner!==null?buzzerWinner:Number($('teamSelect').value);
+ if(!Number.isInteger(target)||!teams[target]){$('scoreFeedback').textContent='Choose a team first.';return;}
+ changeScore(target,active.points);
+ $('scoreFeedback').textContent=teams[target].name+' marked correct: +'+formatScore(active.points)+'. New score: '+formatScore(teams[target].score);
+ if(buzzerWinner!==null){sendBuzzer({type:'closeBuzzers'});buzzerEnabled=false;buzzerWinner=null;$('buzzerWinner').hidden=true;updateHostBuzzerUI();}
+};
 $('joinRoomButton').onclick=()=>{const room=new URLSearchParams(location.search).get('join');if(!room){$('playerMessage').textContent='No room code was found in this link.';return;}playerTeamIndex=Number($('playerTeam').value);$('playerMessage').textContent='Connecting to the host…';connectBuzzerSocket(()=>sendBuzzer({type:'joinRoom',room,teamIndex:playerTeamIndex}));};
 $('playerBuzz').onclick=()=>{if(playerCanBuzz){sendBuzzer({type:'buzz',teamIndex:playerTeamIndex});setPlayerState('Buzz sent!');}};
-$('submitFinalWager').onclick=()=>{const wager=Number($('playerWager').value);if(!Number.isInteger(wager)||wager<0){$('playerFinalStatus').textContent='Enter a whole-number wager.';return;}if(wager>(window.playerFinalMaxWager||0)){$('playerFinalStatus').textContent='Your wager cannot exceed your team score.';return;}sendBuzzer({type:'finalWager',wager});$('submitFinalWager').disabled=true;};
-$('submitFinalAnswer').onclick=()=>{const answer=$('playerFinalAnswer').value.trim();if(!answer){$('playerFinalStatus').textContent='Enter an answer first.';return;}sendBuzzer({type:'finalAnswer',answer});$('submitFinalAnswer').disabled=true;};
+$('submitFinalWager').onclick=()=>{const wager=Number($('playerWager').value);if(!Number.isInteger(wager)||wager<0){$('playerFinalStatus').textContent='Enter a whole-number wager.';return;}if(wager>(window.playerFinalMaxWager||0)){$('playerFinalStatus').textContent='Your wager cannot exceed your team score.';return;}if(!buzzerSocket||buzzerSocket.readyState!==WebSocket.OPEN){$('playerFinalStatus').textContent='Not connected to the host. Refresh and rejoin the room.';return;}sendBuzzer({type:'finalWager',wager});$('submitFinalWager').disabled=true;$('playerFinalStatus').textContent='Submitting wager…';};
+$('submitFinalAnswer').onclick=()=>{const answer=$('playerFinalAnswer').value.trim();if(!answer){$('playerFinalStatus').textContent='Enter an answer first.';return;}if(!buzzerSocket||buzzerSocket.readyState!==WebSocket.OPEN){$('playerFinalStatus').textContent='Not connected to the host. Refresh and rejoin the room.';return;}sendBuzzer({type:'finalAnswer',answer});$('submitFinalAnswer').disabled=true;$('playerFinalStatus').textContent='Submitting answer…';};
 function initPhoneBuzzer(){const params=new URLSearchParams(location.search);const room=params.get('join');if(!room)return;document.body.classList.add('player-mode');$('playerScreen').hidden=false;$('gameShell').style.display='none';$('homeScreen').style.display='none';$('playerTeam').innerHTML='';$('joinRoomButton').disabled=true;$('playerMessage').textContent='Connecting to room '+room+'…';connectBuzzerSocket(()=>sendBuzzer({type:'getRoom',room}));}
 // Populate the first-attempt team selector whenever a clue opens.
 const _originalOpenClue=openClue;openClue=function(ci,ri){_originalOpenClue(ci,ri);$('clueBuzzer').hidden=!hostBuzzerMode;if(hostBuzzerMode){$('firstAttemptTeam').innerHTML='';teams.forEach((t,i)=>{const o=document.createElement('option');o.value=i;o.textContent=t.name;$('firstAttemptTeam').appendChild(o)});buzzerWinner=null;$('buzzerWinner').hidden=true;updateHostBuzzerUI();}};
