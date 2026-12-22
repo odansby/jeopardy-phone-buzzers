@@ -58,6 +58,22 @@ button:disabled{opacity:.48;cursor:not-allowed}
 .timer-display.expired{color:#ff9a9a}
 #finalWagerStatus,#finalAnswerStatus{white-space:pre-line;line-height:1.8;font-size:15px}
 .player-card{max-height:95vh;overflow:auto}
+/* Score correction and celebratory finale */
+.undo-button{background:#ffffff14;color:#fff;border:1px solid #e8c56a79}
+.undo-button:disabled{opacity:.35}
+.winner-screen{position:fixed;inset:0;z-index:100;background:radial-gradient(ellipse at 50% 25%,#28734d 0%,#10271c 43%,#07140e 90%);isolation:isolate;overflow:auto;display:flex;align-items:center;justify-content:center;padding:24px;color:#fff;text-align:center}
+#winnerParticles{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.winner-content{position:relative;z-index:1;width:min(880px,100%);max-height:100%;margin:auto;padding:clamp(20px,4vw,55px);border:1px solid #e8c56a80;border-radius:28px;background:linear-gradient(145deg,#10271ce8,#0b1c15d9);box-shadow:0 24px 90px #0008}
+.winner-trophy{font-size:clamp(56px,9vw,110px);line-height:1.1;filter:drop-shadow(0 6px 24px #e8c56a4d)}
+.winner-title{font-size:clamp(24px,4.4vw,54px);font-weight:900;text-transform:uppercase;letter-spacing:.15em;color:var(--gold);margin:14px 0 10px}
+.winner-name{font-size:clamp(34px,6vw,76px);font-weight:900;line-height:1.03;overflow-wrap:anywhere;margin:10px 0}
+.winner-score{font-size:clamp(23px,4vw,46px);font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums;margin:14px 0 26px}
+.winner-standings{max-width:560px;margin:22px auto;text-align:left;display:grid;gap:7px}
+.winner-standing{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 14px;border:1px solid #ffffff22;border-radius:10px;background:#ffffff0c;font-weight:700;font-size:clamp(15px,2vw,20px)}
+.winner-standing:first-child{border-color:#e8c56a9e}
+.winner-standing span:nth-child(2){overflow-wrap:anywhere}
+.winner-standing span:last-child{color:var(--gold);white-space:nowrap}
+@media(max-width:600px){.winner-standing{grid-template-columns:32px minmax(0,1fr) auto;gap:8px;padding:9px}.winner-content{padding:20px}.winner-screen{padding:12px}.winner-title{letter-spacing:.08em}}
 </style>
 </head>
 <body>
@@ -72,6 +88,7 @@ button:disabled{opacity:.48;cursor:not-allowed}
   <button class="btn" id="homeButton">⌂ Home</button>
   <button class="btn" id="editToggle">Edit Questions</button>
   <button class="btn" id="fullscreen">Fullscreen</button>
+  <button class="undo-button" id="undoBoardScore" disabled>↶ Undo Last Score</button>
   <button class="btn" id="reset">Reset Board</button>
  </div>
 </header>
@@ -131,6 +148,7 @@ button:disabled{opacity:.48;cursor:not-allowed}
    <select id="teamSelect" aria-label="Choose team for score adjustment"></select>
    <button class="gold" id="awardBuzzerWinner">Correct</button>
    <button class="danger" id="wrongBuzzerWinner">Incorrect</button>
+   <button class="undo-button" id="undoClueScore" disabled>↶ Undo Last Score</button>
   </div>
   <p class="small" id="scoringHelp">Choose a team and mark its response. Correct adds the clue value; Incorrect subtracts it.</p>
   <p class="small" id="scoreFeedback" aria-live="polite">Open a clue, select a team, then choose Correct or Incorrect.</p>
@@ -164,13 +182,24 @@ button:disabled{opacity:.48;cursor:not-allowed}
     <div class="question" id="finalRevealTeam">Waiting for all teams to submit…</div>
     <div class="final-reveal-answer" id="finalRevealText"></div>
     <div class="points" id="finalRevealWager"></div>
-    <div class="modal-actions"><button class="gold" id="revealNextTeam" disabled>Reveal First Team</button><button class="gold" id="scoreFinalCorrect" hidden>Correct</button><button class="danger" id="scoreFinalIncorrect" hidden>Incorrect</button></div>
+    <div class="modal-actions"><button class="gold" id="revealNextTeam" disabled>Reveal First Team</button><button class="gold" id="scoreFinalCorrect" hidden>Correct</button><button class="danger" id="scoreFinalIncorrect" hidden>Incorrect</button><button class="undo-button" id="undoFinalScore" disabled>↶ Undo Last Judgment</button></div>
     <div class="small" id="finalRevealProgress"></div>
    </div>
    <div class="answer" id="finalAnswer"></div>
    <img id="finalPhoto" alt="Final answer photo">
-   <div class="modal-actions"><button class="gold" id="showFinalAnswer" disabled>Show Correct Answer</button><button class="btn" id="closeFinalQuestion">Close</button></div>
+   <div class="modal-actions"><button class="gold" id="showFinalAnswer" disabled>Show Correct Answer</button><button class="gold" id="announceWinners" hidden>🏆 Announce Winners</button><button class="btn" id="closeFinalQuestion">Close</button></div>
   </section>
+ </div>
+</div>
+<div id="winnerScreen" class="winner-screen" role="dialog" aria-modal="true" aria-labelledby="winnerTitle" hidden>
+ <canvas id="winnerParticles" aria-hidden="true"></canvas>
+ <div class="winner-content">
+  <div class="winner-trophy" aria-hidden="true">🏆</div>
+  <h1 id="winnerTitle" class="winner-title">Congratulations!</h1>
+  <div id="winnerName" class="winner-name"></div>
+  <div id="winnerScore" class="winner-score"></div>
+  <div id="winnerStandings" class="winner-standings" aria-label="Final standings"></div>
+  <div class="modal-actions"><button class="gold" id="replayCelebration">Celebrate Again</button><button class="btn" id="closeWinners">Back to Final Jeopardy</button></div>
  </div>
 </div>
 <div id="playerScreen" class="player-screen" hidden>
@@ -189,6 +218,7 @@ let data = loadData();
 let teams = [{name:"Team 1",score:0},{name:"Team 2",score:0}];
 let used = new Set();
 let active = null;
+let lastClueScore=null, lastFinalJudgment=null;
 
 function clone(x){return JSON.parse(JSON.stringify(x))}
 function loadData(){try{const s=localStorage.getItem(STORAGE_KEY);return s?JSON.parse(s):clone(ORIGINAL_DATA)}catch(e){return clone(ORIGINAL_DATA)}}
@@ -245,7 +275,7 @@ function closeClue(){if(active)used.add(active.key);document.getElementById("clu
 document.getElementById("showAnswer").onclick=()=>{const a=document.getElementById("modalAnswer");a.classList.toggle("visible");const p=document.getElementById("answerPhoto");if(a.classList.contains("visible")){const src=ANSWER_PHOTOS[active.ci+"-"+active.ri];if(src){p.src=src;p.classList.add("visible")}}else{p.classList.remove("visible")}document.getElementById("showAnswer").textContent=a.classList.contains("visible")?"Hide Answer":"Show Answer"};
 document.getElementById("closeClue").onclick=closeClue;
 document.getElementById("addTeam").onclick=()=>{if(teams.length<6){teams.push({name:"Team "+(teams.length+1),score:0});renderTeams()}};
-document.getElementById("reset").onclick=()=>{if(confirm("Reset the board and all team scores for a new game?")){used.clear();teams.forEach(t=>t.score=0);renderBoard()}};
+document.getElementById("reset").onclick=()=>{if(confirm("Reset the board and all team scores for a new game?")){used.clear();lastClueScore=null;lastFinalJudgment=null;teams.forEach(t=>t.score=0);renderBoard();updateUndoButtons()}};
 document.getElementById("fullscreen").onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()};
 
 const editor=document.getElementById("editor"), editClue=document.getElementById("editClue");
@@ -277,7 +307,7 @@ document.getElementById("exportData").onclick=()=>{
 document.getElementById("importButton").onclick=()=>document.getElementById("importFile").click();
 document.getElementById("importFile").onchange=async e=>{
  const f=e.target.files[0];if(!f)return;
- try{const parsed=JSON.parse(await f.text());if(!parsed.categories||!parsed.final)throw new Error("Invalid game file");data=parsed;saveData();used.clear();renderBoard();populateEditor();alert("Game data imported.")}catch(err){alert("Could not import that file. Please choose a game-data JSON file exported from this app.")}e.target.value="";
+ try{const parsed=JSON.parse(await f.text());if(!parsed.categories||!parsed.final)throw new Error("Invalid game file");data=parsed;saveData();used.clear();lastClueScore=null;lastFinalJudgment=null;renderBoard();updateUndoButtons();populateEditor();alert("Game data imported.")}catch(err){alert("Could not import that file. Please choose a game-data JSON file exported from this app.")}e.target.value="";
 };
 function downloadBlob(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 document.getElementById("playGame").onclick=()=>{document.getElementById("homeScreen").style.display="none";document.getElementById("gameShell").style.display="block"};
@@ -313,7 +343,8 @@ function showNextFinalTeam(){
 function scoreFinalTeam(correct){
  if(finalCurrentTeam===null)return;
  const i=finalCurrentTeam, wager=finalWagers[i]||0;
- changeScore(i,correct?wager:-wager);
+ lastFinalJudgment={team:i,delta:correct?wager:-wager,index:finalRevealIndex};
+ changeScore(i,lastFinalJudgment.delta);
  finalScored.add(i);finalCurrentTeam=null;finalRevealIndex++;
  $('finalRevealText').textContent=correct?'CORRECT — '+formatScore(wager):'INCORRECT — '+formatScore(-wager);
  $('finalRevealWager').textContent=teams[i].name+' now has '+formatScore(teams[i].score);
@@ -322,13 +353,15 @@ function scoreFinalTeam(correct){
  $('revealNextTeam').disabled=finalRevealIndex>=teams.length;
  $('finalRevealProgress').textContent='Revealed '+finalScored.size+' of '+teams.length+' teams';
  if(finalScored.size===teams.length)$('showFinalAnswer').disabled=false;
+ updateUndoButtons();updateWinnerButton();
 }
 $('scoreFinalCorrect').onclick=()=>scoreFinalTeam(true);
 $('scoreFinalIncorrect').onclick=()=>scoreFinalTeam(false);
 $('revealNextTeam').onclick=showNextFinalTeam;
 document.getElementById("finalButton").onclick=()=>{
+ lastClueScore=null;lastFinalJudgment=null;updateUndoButtons();
  $('finalCategory').textContent=data.final.category;$('finalQuestionCategory').textContent=data.final.category;$('finalQuestion').textContent=data.final.question;$('finalAnswer').textContent=data.final.answer;
- $('finalAnswer').classList.remove('visible');$('finalPhoto').classList.remove('visible');$('finalPhoto').removeAttribute('src');$('showFinalAnswer').disabled=true;
+ $('finalAnswer').classList.remove('visible');$('finalPhoto').classList.remove('visible');$('finalPhoto').removeAttribute('src');$('showFinalAnswer').disabled=true;$('showFinalAnswer').textContent='Show Correct Answer';$('announceWinners').hidden=true;
  finalStage='intro';finalMaxScores=[];finalOffline=!buzzerRoom;finalWagers={};finalAnswers={};finalRevealOrder=[];finalRevealIndex=0;finalCurrentTeam=null;finalScored=new Set();
  $('finalRevealTeam').textContent='Waiting for all teams to submit…';$('finalRevealText').textContent='';$('finalRevealWager').textContent='';$('revealNextTeam').hidden=false;$('revealNextTeam').textContent='Reveal First Team';$('revealNextTeam').disabled=true;$('scoreFinalCorrect').hidden=true;$('scoreFinalIncorrect').hidden=true;
  $('finalIntro').hidden=false;$('finalWagerStage').hidden=true;$('finalQuestionStage').hidden=true;
@@ -370,8 +403,8 @@ $('manualAnswers').onclick=()=>{
   finalAnswers[i]=raw.trim()||'(No answer)';
  }updateFinalStatus();
 };
-$('showFinalAnswer').onclick=()=>{const a=$('finalAnswer');a.classList.toggle('visible');const p=$('finalPhoto');if(a.classList.contains('visible')&&FINAL_PHOTO){p.src=FINAL_PHOTO;p.classList.add('visible')}else p.classList.remove('visible')};
-function closeFinalRound(){ $('finalModal').classList.remove('show');sendBuzzer({type:'finalReset'}); }
+$('showFinalAnswer').onclick=()=>{const a=$('finalAnswer');a.classList.toggle('visible');const p=$('finalPhoto');if(a.classList.contains('visible')&&FINAL_PHOTO){p.src=FINAL_PHOTO;p.classList.add('visible')}else p.classList.remove('visible');$('showFinalAnswer').textContent=a.classList.contains('visible')?'Hide Correct Answer':'Show Correct Answer';updateWinnerButton();};
+function closeFinalRound(){ closeCelebration();$('finalModal').classList.remove('show');lastFinalJudgment=null;updateUndoButtons();sendBuzzer({type:'finalReset'}); }
 $('closeFinalQuestion').onclick=closeFinalRound;
 $('closeFinal').onclick=closeFinalRound;
 
@@ -386,7 +419,7 @@ function handleBuzzerMessage(m){
  if(m.type==='roomInfo'){const sel=$('playerTeam');sel.innerHTML='';(m.teams||[]).forEach((name,i)=>{const o=document.createElement('option');o.value=i;o.textContent=name;sel.appendChild(o)});$('playerMessage').textContent='Choose your team, then join the game.';$('joinRoomButton').disabled=false;}
  if(m.type==='roomState'){if(m.teams)$('joinedTeams').textContent=m.teams.map(x=>x.name+(x.connected?' ✓':'')).join(' · ')||'Waiting for teams…';if(m.open!==undefined){buzzerEnabled=m.open;updateHostBuzzerUI();}}
  if(m.type==='teamJoined'){if($('joinedTeams'))$('joinedTeams').textContent=(m.teams||[]).map(x=>x.name+(x.connected?' ✓':'')).join(' · ')||'Waiting for teams…';}
- if(m.type==='buzz'&&hostBuzzerMode&&active&&!active.resolved){buzzerWinner=m.teamIndex;$('buzzerWinner').hidden=false;$('buzzerWinner').textContent='🔔 '+(teams[m.teamIndex]?.name||m.teamName)+' buzzed in first!';$('clueBuzzerStatus').textContent='Host: decide whether the answer is correct.';buzzerEnabled=false;$('teamSelect').value=String(m.teamIndex);timerStart(true);updateHostBuzzerUI();}
+ if(m.type==='buzz'&&hostBuzzerMode&&active&&!active.resolved){active.undoMode=false;buzzerWinner=m.teamIndex;$('buzzerWinner').hidden=false;$('buzzerWinner').textContent='🔔 '+(teams[m.teamIndex]?.name||m.teamName)+' buzzed in first!';$('clueBuzzerStatus').textContent='Host: decide whether the answer is correct.';buzzerEnabled=false;$('teamSelect').value=String(m.teamIndex);timerStart(true);updateHostBuzzerUI();}
  if(m.type==='buzzState'){buzzerEnabled=!!m.open;updateHostBuzzerUI();}
  if(m.type==='lockedOut'){if(playerTeamIndex===m.teamIndex)setPlayerState('You are locked out for this question.');}
  if(m.type==='playerJoined'){if(m.teamIndex===playerTeamIndex){playerJoined=true;$('playerTeamField').hidden=true;$('joinRoomButton').hidden=true;$('playerBuzzerArea').hidden=false;$('playerTeamName').textContent=m.teamName;$('playerRoomLabel').textContent='ROOM '+(new URLSearchParams(location.search).get('join')||'');setPlayerState('Connected! Waiting for the host…');}}
@@ -417,14 +450,14 @@ function updateHostBuzzerUI(){
  $('clueBuzzer').hidden=!phone;
  const remaining=teams.length-active.attempted.size;
  $('firstAttemptTeam').disabled=active.started||active.resolved;
- $('teamSelect').disabled=phone||active.resolved;
+ $('teamSelect').disabled=(phone&&!active.undoMode)||active.resolved||buzzerEnabled;
  $('openPhoneBuzzers').disabled=!phone||buzzerEnabled||buzzerWinner!==null||active.resolved||remaining===0;
  $('lockPhoneBuzzers').disabled=!phone||!buzzerEnabled;
- const canScore=!active.resolved&&remaining>0&&!buzzerEnabled&&(!phone||buzzerWinner!==null||!active.steals);
+ const canScore=!active.resolved&&remaining>0&&!buzzerEnabled&&(!phone||active.undoMode||buzzerWinner!==null||!active.steals);
  $('awardBuzzerWinner').disabled=!canScore;$('wrongBuzzerWinner').disabled=!canScore;
  if(phone){
   $('clueBuzzerStatus').textContent=active.resolved?'Clue complete.':buzzerWinner!==null?'A team buzzed in. Mark its answer correct or incorrect.':buzzerEnabled?'Buzzers are OPEN. First eligible buzz wins.':active.steals?'Open buzzers for remaining teams.':'Let the selected team answer first, or open buzzers.';
-  $('scoringHelp').textContent='Correct adds the clue value; Incorrect subtracts it and lets eligible teams steal.';
+  $('scoringHelp').textContent=active.undoMode?'Score undone. Choose the correct team below, then mark its answer.':'Correct adds the clue value; Incorrect subtracts it and lets eligible teams steal.';
  }else{$('scoringHelp').textContent='Choose the answering team. Correct adds the clue value; Incorrect subtracts it.';}
 }
 // Phone panel open/close is handled directly on the buttons so it still works if another optional script feature fails.
@@ -433,17 +466,19 @@ $('endRoom').onclick=()=>{sendBuzzer({type:'endRoom'});buzzerRoom=null;hostBuzze
 $('copyRoomLink').onclick=async()=>{const u=location.origin+location.pathname+'?join='+encodeURIComponent(buzzerRoom||'');try{await navigator.clipboard.writeText(u);$('copyRoomLink').textContent='Copied!';}catch{$('roomUrl').textContent=u;}};
 $('openPhoneBuzzers').onclick=()=>{
  if(!active||active.resolved||!buzzerRoom||active.attempted.size===teams.length)return;
- active.started=true;active.steals=true;buzzerWinner=null;$('buzzerWinner').hidden=true;
+ active.started=true;active.steals=true;active.undoMode=false;buzzerWinner=null;$('buzzerWinner').hidden=true;
  sendBuzzer({type:'openBuzzers'});buzzerEnabled=true;timerStart(true);updateHostBuzzerUI();
 };
 $('lockPhoneBuzzers').onclick=()=>{sendBuzzer({type:'closeBuzzers'});buzzerEnabled=false;timerStop();updateHostBuzzerUI();};
 function markClue(correct){
  if(!active||active.resolved||buzzerEnabled)return;
- const target=buzzerWinner!==null?buzzerWinner:Number($('teamSelect').value);
+ const target=buzzerWinner!==null&&!active.undoMode?buzzerWinner:Number($('teamSelect').value);
  if(!Number.isInteger(target)||!teams[target])return;
  if(active.attempted.has(target)){$('scoreFeedback').textContent='That team has already attempted this clue. Choose another team.';return;}
- active.started=true;active.attempted.add(target);timerStop();
- changeScore(target,correct?active.points:-active.points);
+ lastClueScore={team:target,delta:correct?active.points:-active.points,clue:{...active,attempted:[...active.attempted]},winner:buzzerWinner,selected:$('teamSelect').value,first:$('firstAttemptTeam').value,answerVisible:$('modalAnswer').classList.contains('visible')};
+ active.undoMode=false;active.started=true;active.attempted.add(target);timerStop();
+ changeScore(target,lastClueScore.delta);
+ updateUndoButtons();
  $('scoreFeedback').textContent=teams[target].name+(correct?' correct: +':' incorrect: −')+formatScore(active.points)+'. New score: '+formatScore(teams[target].score);
  buzzerWinner=null;$('buzzerWinner').hidden=true;buzzerEnabled=false;
  if(correct||active.attempted.size===teams.length){
@@ -491,7 +526,7 @@ function syncFirstAttempt(){
 $('firstAttemptTeam').onchange=syncFirstAttempt;
 const _originalOpenClue=openClue;
 openClue=function(ci,ri){
- _originalOpenClue(ci,ri);active.attempted=new Set();active.resolved=false;active.started=false;active.steals=false;
+ lastClueScore=null;updateUndoButtons();_originalOpenClue(ci,ri);active.attempted=new Set();active.resolved=false;active.started=false;active.steals=false;active.undoMode=false;
  buzzerWinner=null;buzzerEnabled=false;$('buzzerWinner').hidden=true;
  $('scoreFeedback').textContent='Select the answering team, then mark Correct or Incorrect.';
  sendBuzzer({type:'newClue'});syncFirstAttempt();updateHostBuzzerUI();timerStart(true);
@@ -502,7 +537,7 @@ $('closeClue').onclick=closeClue;
 const answerButton=$('showAnswer').onclick;
 $('showAnswer').onclick=()=>{timerStop();sendBuzzer({type:'closeBuzzers'});buzzerEnabled=false;updateHostBuzzerUI();answerButton();};
 const homeButton=$('homeButton').onclick;
-$('homeButton').onclick=()=>{timerStop();sendBuzzer({type:'closeBuzzers'});sendBuzzer({type:'finalReset'});homeButton();};
+$('homeButton').onclick=()=>{closeCelebration();timerStop();sendBuzzer({type:'closeBuzzers'});sendBuzzer({type:'finalReset'});homeButton();};
 const _originalRenderTeams=renderTeams;
 renderTeams=function(){
  _originalRenderTeams();
@@ -511,7 +546,108 @@ renderTeams=function(){
  if(old!==''&&Number(old)<teams.length)sel.value=old;
  if(hostBuzzerMode)sendBuzzer({type:'setTeams',teams:teams.map(t=>t.name)});
 };
-renderBoard();
+// Last-action correction: keep the board tile and prior failed attempts consistent.
+function updateUndoButtons(){
+ $('undoBoardScore').disabled=!lastClueScore;
+ $('undoClueScore').disabled=!lastClueScore||!active||active.key!==lastClueScore.clue.key;
+ $('undoFinalScore').disabled=!lastFinalJudgment;
+}
+function undoClueJudgment(){
+ if(!lastClueScore)return;
+ const record=lastClueScore;lastClueScore=null;
+ timerStop();
+ // Reopen the exact clue if it was already closed; only the most recent judgment is reversed.
+ if(!active||active.key!==record.clue.key){
+  _originalOpenClue(record.clue.ci,record.clue.ri);
+  if(record.answerVisible)answerButton();
+ }
+ used.delete(record.clue.key);
+ active={...record.clue,attempted:new Set(record.clue.attempted),resolved:false,undoMode:true};
+ buzzerEnabled=false;buzzerWinner=record.winner;
+ $('firstAttemptTeam').value=record.first;
+ $('buzzerWinner').hidden=buzzerWinner===null;
+ if(buzzerWinner!==null)$('buzzerWinner').textContent='🔔 '+teams[buzzerWinner].name+' buzzed in first!';
+ // Rebuild the original lockouts using the existing server protocol, leaving phones paused.
+ sendBuzzer({type:'newClue'});
+ for(const i of active.attempted)sendBuzzer({type:'lockTeam',teamIndex:i});
+ sendBuzzer({type:'closeBuzzers'});
+ teams[record.team].score-=record.delta;
+ renderBoard();
+ $('teamSelect').value=String(record.team);
+ $('scoreFeedback').textContent='Undid '+teams[record.team].name+'’s '+(record.delta>=0?'award':'deduction')+' of '+formatScore(Math.abs(record.delta))+'. Select the right team and score again.';
+ timerRemaining=30000;timerDraw();
+ updateHostBuzzerUI();updateUndoButtons();
+}
+$('undoClueScore').onclick=undoClueJudgment;$('undoBoardScore').onclick=undoClueJudgment;
+function undoFinalJudgment(){
+ if(!lastFinalJudgment)return;
+ const record=lastFinalJudgment;lastFinalJudgment=null;
+ changeScore(record.team,-record.delta);
+ finalScored.delete(record.team);finalRevealIndex=record.index;finalCurrentTeam=null;
+ $('finalAnswer').classList.remove('visible');$('finalPhoto').classList.remove('visible');$('showFinalAnswer').disabled=true;
+ $('showFinalAnswer').textContent='Show Correct Answer';
+ showNextFinalTeam();updateUndoButtons();updateWinnerButton();
+}
+$('undoFinalScore').onclick=undoFinalJudgment;
+function updateWinnerButton(){
+ $('announceWinners').hidden=!(teams.length>0&&finalScored.size===teams.length&&$('finalAnswer').classList.contains('visible'));
+}
+// A host-controlled reveal gives the host time to finish scoring and read the answer aloud.
+function announceWinners(){
+ if($('announceWinners').hidden||finalScored.size!==teams.length)return;
+ const ranked=teams.map((t,i)=>({...t,i})).sort((a,b)=>b.score-a.score||a.i-b.i);
+ const highest=ranked[0].score,winners=ranked.filter(t=>t.score===highest);
+ $('winnerTitle').textContent=winners.length>1?'It’s a tie!':'Congratulations!';
+ $('winnerName').textContent=winners.map(t=>t.name).join(' & ');
+ $('winnerScore').textContent=formatScore(highest)+' • '+(winners.length>1?'Co-winners':'Winning score');
+ const root=$('winnerStandings');root.innerHTML='';
+ ranked.forEach((t,i)=>{
+  const row=document.createElement('div');row.className='winner-standing';
+  const rank=document.createElement('span'),name=document.createElement('span'),score=document.createElement('span');
+  rank.textContent=String(ranked.findIndex(x=>x.score===t.score)+1)+'.';name.textContent=t.name;score.textContent=formatScore(t.score);
+  row.append(rank,name,score);root.appendChild(row);
+ });
+ $('winnerScreen').hidden=false;startCelebration();
+}
+$('announceWinners').onclick=announceWinners;
+let celebrationFrame=null,celebrationParticles=[];
+function stopCelebration(){
+ if(celebrationFrame!==null&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(celebrationFrame);
+ celebrationFrame=null;celebrationParticles=[];
+ const c=$('winnerParticles'),ctx=c.getContext?.('2d');if(ctx)ctx.clearRect(0,0,c.width,c.height);
+}
+function closeCelebration(){stopCelebration();$('winnerScreen').hidden=true;}
+$('closeWinners').onclick=closeCelebration;
+$('replayCelebration').onclick=startCelebration;
+function startCelebration(){
+ stopCelebration();
+ const canvas=$('winnerParticles'), ctx=canvas.getContext?.('2d');
+ if(!ctx||typeof requestAnimationFrame!=='function'||(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches))return;
+ const w=window.innerWidth||1280,h=window.innerHeight||720,dpr=Math.min(window.devicePixelRatio||1,2);
+ canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+ const colors=['#ffe28a','#fff8e8','#53dca0','#e66f75','#f2a64a','#8be2ff','#d5a0ff'];
+ const rand=(a,b)=>a+Math.random()*(b-a);
+ const confetti=(count)=>{for(let i=0;i<count;i++)celebrationParticles.push({kind:'confetti',x:rand(0,w),y:rand(-h*.65,-10),vx:rand(-70,70),vy:rand(90,260),g:55,r:rand(3,8),rot:rand(0,6.28),spin:rand(-6,6),color:colors[i%colors.length],life:rand(4,8),age:0});};
+ const burst=()=>{const x=rand(w*.08,w*.92),y=rand(h*.10,h*.62),color=colors[Math.floor(rand(0,colors.length))];for(let i=0;i<68;i++){const a=rand(0,Math.PI*2),v=rand(35,225);celebrationParticles.push({kind:'spark',x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,g:72,r:rand(1.4,3.1),color,life:rand(.9,2.1),age:0});}};
+ confetti(180);burst();burst();
+ let began=null,prev=null,nextBurst=.45,nextConfetti=1.2;
+ function frame(now){
+  if($('winnerScreen').hidden){stopCelebration();return;}
+  if(began===null){began=now;prev=now;}
+  const elapsed=(now-began)/1000,dt=Math.min(.05,(now-prev)/1000);prev=now;
+  ctx.clearRect(0,0,w,h);
+  if(elapsed<5.6&&elapsed>=nextBurst){burst();nextBurst+=rand(.35,.7);}
+  if(elapsed<5&&elapsed>=nextConfetti){confetti(45);nextConfetti+=1.1;}
+  for(const p of celebrationParticles){p.age+=dt;p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;ctx.globalAlpha=Math.max(0,Math.min(.95,(p.life-p.age)*1.8));ctx.fillStyle=p.color;
+   if(p.kind==='spark'){ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();}
+   else{p.rot+=p.spin*dt;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.fillRect(-p.r,-p.r*.45,p.r*2,p.r*.9);ctx.restore();}
+  }
+  ctx.globalAlpha=1;celebrationParticles=celebrationParticles.filter(p=>p.age<p.life&&p.y<h+40);
+  if(elapsed<11&&celebrationParticles.length)celebrationFrame=requestAnimationFrame(frame);else stopCelebration();
+ }
+ celebrationFrame=requestAnimationFrame(frame);
+}
+renderBoard();updateUndoButtons();
 initPhoneBuzzer();
 </script>
 </body>
