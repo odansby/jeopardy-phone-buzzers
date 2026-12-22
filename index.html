@@ -195,6 +195,11 @@ button:disabled{opacity:.48;cursor:not-allowed}
  #clueModal.answer-view .clue-footer,#finalModal.answer-view .final-answer-actions{padding:10px}
  #finalModal.answer-view .final-answer-actions button{min-width:0;font-size:13px;padding:10px 12px}
 }
+/* A played square keeps its muted appearance but remains interactive. */
+.tile.tile-completed{background:#24352c;color:#9aa99f;border-color:#52675a;text-shadow:none;box-shadow:none;cursor:pointer}
+.tile.tile-completed:hover,.tile.tile-completed:focus-visible{filter:brightness(1.22);outline:2px solid #e8c56a;outline-offset:2px}
+#clueModal.review-view .timer-strip{display:none!important}
+#clueModal #resumeClue{margin-left:auto;font-size:13px;padding:9px 12px}
 </style>
 </head>
 <body>
@@ -270,6 +275,7 @@ button:disabled{opacity:.48;cursor:not-allowed}
    <div class="clue-phase" id="cluePhase" role="status" aria-live="polite">
     <div id="cluePhaseTitle" class="phase-title">FIRST ATTEMPT</div>
     <span id="cluePhaseDetail" class="phase-detail">Choose the team answering first.</span>
+    <button class="gold" id="resumeClue" hidden>Resume Scoring</button>
    </div>
    <div class="scoring-row">
     <div class="field current-team">
@@ -367,6 +373,7 @@ const STORAGE_KEY = "holidayTriviaGame_v1";
 let data = loadData();
 let teams = [{name:"Team 1",score:0},{name:"Team 2",score:0}];
 let used = new Set();
+const clueHistory=new Map();
 let active = null;
 let lastClueScore=null, lastFinalJudgment=null;
 const SCORING_SETTING_KEY='holidayTrivia_deductIncorrect';
@@ -389,7 +396,11 @@ function renderBoard(){
  });
  for(let ri=0;ri<5;ri++) data.categories.forEach((cat,ci)=>{
   const b=document.createElement("button");const key=ci+"-"+ri;b.className="tile";b.textContent="$"+((ri+1)*100);
-  b.disabled=used.has(key);b.setAttribute("aria-label",cat.category+" for "+((ri+1)*100)+" points");
+  const completed=used.has(key);
+  b.classList.toggle("tile-completed",completed);
+  b.disabled=false;
+  b.setAttribute("aria-label",cat.category+" for "+((ri+1)*100)+" points"+(completed?", previously played; click to review":""));
+  if(completed)b.setAttribute("title","Previously played — click to reopen");
   b.addEventListener("click",()=>openClue(ci,ri));board.appendChild(b);
  });
  renderTeams();
@@ -436,7 +447,7 @@ function closeClue(){if(active)used.add(active.key);document.getElementById("clu
 document.getElementById("showAnswer").onclick=()=>{const a=document.getElementById("modalAnswer");a.classList.toggle("visible");const p=document.getElementById("answerPhoto");if(a.classList.contains("visible")){const src=ANSWER_PHOTOS[active.ci+"-"+active.ri];if(src){p.src=src;p.classList.add("visible")}}else{p.classList.remove("visible")}document.getElementById("showAnswer").textContent=a.classList.contains("visible")?"Hide Answer":"Show Answer"};
 document.getElementById("closeClue").onclick=closeClue;
 document.getElementById("addTeam").onclick=()=>{if(teams.length<6){teams.push({name:"Team "+(teams.length+1),score:0});renderTeams()}};
-document.getElementById("reset").onclick=()=>{if(confirm("Reset the board and all team scores for a new game?")){used.clear();lastClueScore=null;lastFinalJudgment=null;teams.forEach(t=>t.score=0);renderBoard();updateUndoButtons()}};
+document.getElementById("reset").onclick=()=>{if(confirm("Reset the board and all team scores for a new game?")){used.clear();clueHistory.clear();lastClueScore=null;lastFinalJudgment=null;teams.forEach(t=>t.score=0);renderBoard();updateUndoButtons()}};
 document.getElementById("fullscreen").onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()};
 
 const editor=document.getElementById("editor"), editClue=document.getElementById("editClue");
@@ -468,7 +479,7 @@ document.getElementById("exportData").onclick=()=>{
 document.getElementById("importButton").onclick=()=>document.getElementById("importFile").click();
 document.getElementById("importFile").onchange=async e=>{
  const f=e.target.files[0];if(!f)return;
- try{const parsed=JSON.parse(await f.text());if(!parsed.categories||!parsed.final)throw new Error("Invalid game file");data=parsed;saveData();used.clear();lastClueScore=null;lastFinalJudgment=null;renderBoard();updateUndoButtons();populateEditor();alert("Game data imported.")}catch(err){alert("Could not import that file. Please choose a game-data JSON file exported from this app.")}e.target.value="";
+ try{const parsed=JSON.parse(await f.text());if(!parsed.categories||!parsed.final)throw new Error("Invalid game file");data=parsed;saveData();used.clear();clueHistory.clear();lastClueScore=null;lastFinalJudgment=null;renderBoard();updateUndoButtons();populateEditor();alert("Game data imported.")}catch(err){alert("Could not import that file. Please choose a game-data JSON file exported from this app.")}e.target.value="";
 };
 function downloadBlob(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 document.getElementById("playGame").onclick=()=>{document.getElementById("homeScreen").style.display="none";document.getElementById("gameShell").style.display="block"};
@@ -590,7 +601,7 @@ function handleBuzzerMessage(m){
  if(m.type==='roomInfo'){const sel=$('playerTeam');sel.innerHTML='';(m.teams||[]).forEach((name,i)=>{const o=document.createElement('option');o.value=i;o.textContent=name;sel.appendChild(o)});$('playerMessage').textContent='Choose your team, then join the game.';$('joinRoomButton').disabled=false;}
  if(m.type==='roomState'){if(m.teams){connectedTeams=m.teams;$('joinedTeams').textContent=m.teams.map(x=>x.name+(x.connected?' ✓':'')).join(' · ')||'Waiting for teams…';}if(m.open!==undefined)receiveBuzzerState(!!m.open);else updateHostBuzzerUI();}
  if(m.type==='teamJoined'){connectedTeams=m.teams||[];if($('joinedTeams'))$('joinedTeams').textContent=connectedTeams.map(x=>x.name+(x.connected?' ✓':'')).join(' · ')||'Waiting for teams…';updateHostBuzzerUI();}
- if(m.type==='buzz'&&hostBuzzerMode&&active&&!active.resolved&&!active.manualSteal&&!active.attempted.has(m.teamIndex)){active.openPending=false;active.undoMode=false;buzzerWinner=m.teamIndex;$('buzzerWinner').hidden=false;$('buzzerWinner').textContent='🔔 '+(teams[m.teamIndex]?.name||m.teamName)+' buzzed in first!';$('clueBuzzerStatus').textContent='Host: decide whether the answer is correct.';buzzerEnabled=false;$('teamSelect').value=String(m.teamIndex);timerStart(true);updateHostBuzzerUI();}
+ if(m.type==='buzz'&&hostBuzzerMode&&active&&!active.review&&!active.resolved&&!active.manualSteal&&!active.attempted.has(m.teamIndex)){active.openPending=false;active.undoMode=false;buzzerWinner=m.teamIndex;$('buzzerWinner').hidden=false;$('buzzerWinner').textContent='🔔 '+(teams[m.teamIndex]?.name||m.teamName)+' buzzed in first!';$('clueBuzzerStatus').textContent='Host: decide whether the answer is correct.';buzzerEnabled=false;$('teamSelect').value=String(m.teamIndex);timerStart(true);updateHostBuzzerUI();}
  if(m.type==='buzzState')receiveBuzzerState(!!m.open);
  if(m.type==='lockedOut'){if(playerTeamIndex===m.teamIndex)setPlayerState('You are locked out for this question.');}
  if(m.type==='playerJoined'){if(m.teamIndex===playerTeamIndex){playerJoined=true;$('playerTeamField').hidden=true;$('joinRoomButton').hidden=true;$('playerBuzzerArea').hidden=false;$('playerTeamName').textContent=m.teamName;$('playerRoomLabel').textContent='ROOM '+(new URLSearchParams(location.search).get('join')||'');setPlayerState('Connected! Waiting for the host…');}}
@@ -621,12 +632,12 @@ function receiveBuzzerState(open){
   // state as the end of the clue while an open request is in flight.
   if(active.openPending&&!open)return;
   if(open)active.openPending=false;
-  if(active.resolved||active.manualSteal||active.undoMode)open=false;
+  if(active.review||active.resolved||active.manualSteal||active.undoMode)open=false;
  }
  buzzerEnabled=open;updateHostBuzzerUI();
 }
 function openStealBuzzers(){
- if(!active||active.resolved||!isSocketOpen()||!buzzerRoom||active.attempted.size>=teams.length)return;
+ if(!active||active.review||active.resolved||!isSocketOpen()||!buzzerRoom||active.attempted.size>=teams.length)return;
  active.started=true;active.steals=true;active.undoMode=false;active.manualSteal=false;active.openPending=true;
  buzzerWinner=null;$('buzzerWinner').hidden=true;buzzerEnabled=true;
  const round=active;
@@ -640,6 +651,20 @@ function openStealBuzzers(){
 }
 function updateHostBuzzerUI(){
  if(!active)return;
+ $('clueModal').classList.toggle('review-view',!!active.review);
+ $('resumeClue').hidden=!active.review||active.resolved;
+ $('timerPause').disabled=!!active.review;$('timerReset').disabled=!!active.review;
+ if(active.review){
+  $('clueBuzzer').hidden=true;$('teamSelect').disabled=true;$('firstAttemptTeam').disabled=true;
+  $('awardBuzzerWinner').disabled=true;$('wrongBuzzerWinner').disabled=true;
+  $('openPhoneBuzzers').disabled=true;$('lockPhoneBuzzers').disabled=true;$('manualSteal').hidden=true;
+  $('answeringTeamLabel').textContent='Previous answer';
+  $('cluePhase').setAttribute('data-phase','done');
+  $('cluePhaseTitle').textContent=active.resolved?'COMPLETED CLUE — REVIEW':'PREVIOUSLY PLAYED — REVIEW';
+  $('cluePhaseDetail').textContent=active.resolved?'Points are already recorded. You can show the answer again without changing scores.':'This clue was closed before scoring was finished. Review it or choose Resume Scoring.';
+  $('scoringHelp').textContent='';$('closeClue').textContent='Back to Board';
+  return;
+ }
  const phone=hostBuzzerMode&&!!buzzerRoom&&isSocketOpen();
  $('clueBuzzer').hidden=!phone;
  const eligible=teams.map((t,i)=>({name:t.name,i})).filter(t=>!active.attempted.has(t.i)),remaining=eligible.length;
@@ -680,14 +705,14 @@ $('copyRoomLink').onclick=async()=>{const u=location.origin+location.pathname+'?
 $('openPhoneBuzzers').onclick=openStealBuzzers;
 $('lockPhoneBuzzers').onclick=()=>{if(active)active.openPending=false;sendBuzzer({type:'closeBuzzers'});buzzerEnabled=false;timerStop();updateHostBuzzerUI();};
 $('manualSteal').onclick=()=>{
- if(!active||active.resolved)return;
+ if(!active||active.review||active.resolved)return;
  active.openPending=false;active.manualSteal=true;active.undoMode=false;buzzerEnabled=false;buzzerWinner=null;$('buzzerWinner').hidden=true;
  sendBuzzer({type:'closeBuzzers'});
  const next=teams.findIndex((t,i)=>!active.attempted.has(i));if(next>=0)$('teamSelect').value=String(next);
  timerStart(true);updateHostBuzzerUI();
 };
 function markClue(correct){
- if(!active||active.resolved||buzzerEnabled)return;
+ if(!active||active.review||active.resolved||buzzerEnabled)return;
  const target=buzzerWinner!==null&&!active.undoMode?buzzerWinner:Number($('teamSelect').value);
  if(!Number.isInteger(target)||!teams[target])return;
  if(active.attempted.has(target)){$('scoreFeedback').textContent='That team has already attempted this clue. Choose another team.';return;}
@@ -735,6 +760,7 @@ function timerTick(){
  timerDraw();
 }
 function timerStart(reset=false){
+ if(active?.review)return;
  timerStop();if(reset||!timerRemaining)timerRemaining=30000;
  timerDeadline=Date.now()+timerRemaining;timerHandle=setInterval(timerTick,100);timerDraw();
 }
@@ -750,13 +776,60 @@ $('teamSelect').onchange=()=>{
 };
 const _originalOpenClue=openClue;
 openClue=function(ci,ri){
- lastClueScore=null;updateUndoButtons();_originalOpenClue(ci,ri);active.attempted=new Set();active.resolved=false;active.started=false;active.steals=false;active.undoMode=false;active.manualSteal=false;active.openPending=false;
+ const key=ci+'-'+ri,history=clueHistory.get(key),review=used.has(key);
+ if(!review)lastClueScore=null;
+ timerStop();_originalOpenClue(ci,ri);
+ active.attempted=new Set();active.resolved=false;active.started=false;active.steals=false;active.undoMode=false;active.manualSteal=false;active.openPending=false;active.review=review;
  buzzerWinner=null;buzzerEnabled=false;$('buzzerWinner').hidden=true;
  $('scoreFeedback').textContent='';
- sendBuzzer({type:'newClue'});syncFirstAttempt();updateHostBuzzerUI();timerStart(true);
+ sendBuzzer({type:'newClue'});
+ if(review){
+  if(history){
+   active={...history.clue,attempted:new Set(history.clue.attempted),review:true,openPending:false};
+   $('teamSelect').value=history.selected;
+   $('firstAttemptTeam').value=history.first;
+   $('scoreFeedback').textContent=history.feedback;
+  }else{active.resolved=true;}
+  timerRemaining=30000;timerDraw();
+ }else{
+  syncFirstAttempt();timerStart(true);
+ }
+ updateHostBuzzerUI();updateUndoButtons();
+};
+$('resumeClue').onclick=()=>{
+ if(!active?.review||active.resolved)return;
+ const record=clueHistory.get(active.key);
+ active.review=false;active.openPending=false;
+ if(lastClueScore&&lastClueScore.clue.key!==active.key)lastClueScore=null;
+ used.delete(active.key);clueHistory.delete(active.key);
+ buzzerEnabled=false;
+ const phone=hostBuzzerMode&&!!buzzerRoom&&isSocketOpen();
+ buzzerWinner=phone&&record?.winner!==null&&record?.winner!==undefined&&!active.attempted.has(record.winner)?record.winner:null;
+ if(buzzerWinner!==null){
+  $('teamSelect').value=String(buzzerWinner);$('buzzerWinner').textContent='🔔 '+teams[buzzerWinner].name+' buzzed in first!';$('buzzerWinner').hidden=false;
+ }else{
+  $('buzzerWinner').hidden=true;
+  if(active.attempted.has(Number($('teamSelect').value))){
+   const next=teams.findIndex((t,i)=>!active.attempted.has(i));if(next>=0)$('teamSelect').value=String(next);
+  }
+ }
+ if(!phone)active.manualSteal=active.steals;
+ sendBuzzer({type:'newClue'});
+ for(const i of active.attempted)sendBuzzer({type:'lockTeam',teamIndex:i});
+ sendBuzzer({type:'closeBuzzers'});
+ $('scoreFeedback').textContent='Clue resumed. Previous point adjustments are preserved.';
+ renderBoard();updateHostBuzzerUI();updateUndoButtons();timerStart(true);
 };
 const _originalCloseClue=closeClue;
-closeClue=function(){if(active?.steals&&!active.resolved&&!confirm('There are still teams eligible to steal. End this clue anyway?'))return;if(active)active.openPending=false;timerStop();sendBuzzer({type:'closeBuzzers'});buzzerEnabled=false;buzzerWinner=null;_originalCloseClue();};
+closeClue=function(){
+ if(active&&!active.review&&active.steals&&!active.resolved&&!confirm('There are still teams eligible to steal. Close this clue for now? You can resume it later.'))return;
+ if(active&&!active.review){
+  active.openPending=false;
+  clueHistory.set(active.key,{clue:{...active,attempted:[...active.attempted]},selected:$('teamSelect').value,first:$('firstAttemptTeam').value,winner:buzzerWinner,feedback:$('scoreFeedback').textContent});
+ }
+ timerStop();sendBuzzer({type:'closeBuzzers'});buzzerEnabled=false;buzzerWinner=null;
+ $('clueModal').classList.remove('review-view');_originalCloseClue();
+};
 $('closeClue').onclick=closeClue;
 const answerButton=$('showAnswer').onclick;
 function syncClueAnswerView(){
@@ -764,7 +837,7 @@ function syncClueAnswerView(){
  $('clueModal').classList.toggle('answer-view',shown);
  $('clueModal').setAttribute('aria-labelledby',shown?'modalAnswer':'modalQuestion');
  $('clueContent').classList.toggle('has-photo',shown&&$('answerPhoto').classList.contains('visible'));
- $('showAnswer').textContent=shown?'Back to Scoring':'Show Answer';
+ $('showAnswer').textContent=shown?(active?.review?'Back to Clue':'Back to Scoring'):'Show Answer';
 }
 $('showAnswer').onclick=()=>{
  if(!active)return;
@@ -798,8 +871,8 @@ function undoClueJudgment(){
  // Undo returns to the scoring view rather than covering those controls.
  if($('modalAnswer').classList.contains('visible'))answerButton();
  syncClueAnswerView();
- used.delete(record.clue.key);
- active={...record.clue,attempted:new Set(record.clue.attempted),resolved:false,undoMode:true,openPending:false};
+ used.delete(record.clue.key);clueHistory.delete(record.clue.key);
+ active={...record.clue,attempted:new Set(record.clue.attempted),resolved:false,undoMode:true,openPending:false,review:false};
  buzzerEnabled=false;buzzerWinner=record.winner;
  $('firstAttemptTeam').value=record.first;
  $('buzzerWinner').hidden=buzzerWinner===null;
