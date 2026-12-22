@@ -142,6 +142,59 @@ button:disabled{opacity:.48;cursor:not-allowed}
 .clue-phase[data-phase="done"]{background:#23342a;border-color:#ffffff24}
 #clueModal .buzzer-buttons{flex-shrink:1;justify-content:flex-end}
 @media(max-width:760px){.scoreboard-controls{justify-content:flex-start}.scoring-setting{font-size:12px}.clue-phase{padding:8px 10px;gap:5px}.phase-detail{font-size:12px}}
+/* Dedicated answer presentation. The image and text have their own space,
+   while the footer remains in normal flow and cannot cover either one. */
+#clueModal.answer-view .clue-dialog,#finalModal.answer-view .dialog{
+ width:min(1240px,100%);height:92vh;height:92dvh;max-height:94vh;max-height:94dvh;
+ display:flex;flex-direction:column;overflow:hidden;padding:0
+}
+#clueModal.answer-view .host-controls,
+#clueModal.answer-view .timer-strip,
+#clueModal.answer-view #modalQuestion{display:none!important}
+#clueModal.answer-view .clue-content,
+#finalModal.answer-view .final-answer-content{
+ flex:1 1 0%;min-height:0;min-width:0;overflow:auto;display:flex;
+ flex-direction:column;align-items:center;justify-content:center;justify-content:safe center;
+ padding:24px 28px;text-align:center;gap:14px
+}
+#clueModal.answer-view .clue-content.has-photo,
+#finalModal.answer-view .final-answer-content.has-photo{
+ display:grid;grid-template-rows:auto minmax(120px,1fr);
+ align-items:center;justify-items:center;align-content:stretch
+}
+#clueModal.answer-view #modalAnswer,
+#finalModal.answer-view #finalAnswer{
+ display:block;font-size:clamp(23px,4.1vw,52px);line-height:1.18;
+ margin:0;max-width:100%;overflow-wrap:anywhere;color:#ffe9a2
+}
+#clueModal.answer-view #modalAnswer::before,
+#finalModal.answer-view #finalAnswer::before{
+ content:'CORRECT ANSWER';display:block;color:#e8c56a;font-size:12px;
+ font-weight:900;letter-spacing:.17em;margin:0 0 12px
+}
+#clueModal.answer-view #answerPhoto.visible,
+#finalModal.answer-view #finalPhoto.visible{
+ display:block;min-height:0;min-width:0;width:100%;height:100%;
+ max-height:none!important;max-width:100%!important;object-fit:contain;
+ margin:0;border:0;border-radius:0;box-shadow:none
+}
+#clueModal.answer-view .clue-footer,
+#finalModal.answer-view .final-answer-actions{
+ flex:0 0 auto;position:static!important;z-index:auto;
+ margin:0;display:flex;justify-content:center;align-items:center;
+ flex-wrap:wrap;gap:10px;padding:13px 20px;background:#10271c;
+ border-top:1px solid #ffffff24
+}
+#finalModal.answer-view .dialog>.eyebrow{padding:18px 24px;border-bottom:1px solid #ffffff24;flex:0 0 auto}
+#finalModal.answer-view #finalQuestionStage{display:flex;flex-direction:column;flex:1 1 0%;min-height:0;overflow:hidden}
+#finalModal.answer-view #finalQuestionStage>:not(#finalAnswerContent):not(.final-answer-actions){display:none!important}
+@media(max-width:760px){
+ #clueModal.answer-view .clue-dialog,#finalModal.answer-view .dialog{height:96vh;height:96dvh;max-height:97vh;max-height:97dvh}
+ #clueModal.answer-view .clue-content,#finalModal.answer-view .final-answer-content{padding:15px 13px;gap:9px}
+ #clueModal.answer-view #modalAnswer,#finalModal.answer-view #finalAnswer{font-size:clamp(22px,5.4vw,38px)}
+ #clueModal.answer-view .clue-footer,#finalModal.answer-view .final-answer-actions{padding:10px}
+ #finalModal.answer-view .final-answer-actions button{min-width:0;font-size:13px;padding:10px 12px}
+}
 </style>
 </head>
 <body>
@@ -207,7 +260,7 @@ button:disabled{opacity:.48;cursor:not-allowed}
     <button class="btn" id="timerReset">Restart</button>
    </div>
   </header>
-  <div class="clue-content">
+  <div class="clue-content" id="clueContent">
    <div class="question" id="modalQuestion"></div>
    <div class="answer" id="modalAnswer"></div>
    <img class="answer-photo" id="answerPhoto" alt="Answer reveal photo">
@@ -282,9 +335,9 @@ button:disabled{opacity:.48;cursor:not-allowed}
     <div class="modal-actions"><button class="gold" id="revealNextTeam" disabled>Reveal First Team</button><button class="gold" id="scoreFinalCorrect" hidden>Correct</button><button class="danger" id="scoreFinalIncorrect" hidden>Incorrect</button><button class="undo-button" id="undoFinalScore" disabled>↶ Undo Last Judgment</button></div>
     <div class="small" id="finalRevealProgress"></div>
    </div>
-   <div class="answer" id="finalAnswer"></div>
-   <img id="finalPhoto" alt="Final answer photo">
-   <div class="modal-actions"><button class="gold" id="showFinalAnswer" disabled>Show Correct Answer</button><button class="gold" id="announceWinners" hidden>🏆 Announce Winners</button><button class="btn" id="closeFinalQuestion">Close</button></div>
+   <div class="final-answer-content" id="finalAnswerContent"><div class="answer" id="finalAnswer"></div>
+   <img id="finalPhoto" alt="Final answer photo"></div>
+   <div class="modal-actions final-answer-actions"><button class="gold" id="showFinalAnswer" disabled>Show Correct Answer</button><button class="gold" id="announceWinners" hidden>🏆 Announce Winners</button><button class="btn" id="closeFinalQuestion">Close</button></div>
   </section>
  </div>
 </div>
@@ -371,12 +424,15 @@ function openClue(ci,ri){
  document.getElementById("modalQuestion").textContent=c[0];
  document.getElementById("modalAnswer").textContent=c[1];
  document.getElementById("modalAnswer").classList.remove("visible");
+ document.getElementById("clueModal").classList.remove("answer-view");
+ document.getElementById("clueContent").classList.remove("has-photo");
+ document.getElementById("clueModal").setAttribute("aria-labelledby","modalQuestion");
  const photo=document.getElementById("answerPhoto");photo.classList.remove("visible");photo.removeAttribute("src");
  document.getElementById("showAnswer").textContent="Show Answer";
  document.getElementById("clueModal").classList.add("show");
  refreshTeamSelects();
 }
-function closeClue(){if(active)used.add(active.key);document.getElementById("clueModal").classList.remove("show");active=null;renderBoard()}
+function closeClue(){if(active)used.add(active.key);document.getElementById("clueModal").classList.remove("show","answer-view");active=null;renderBoard()}
 document.getElementById("showAnswer").onclick=()=>{const a=document.getElementById("modalAnswer");a.classList.toggle("visible");const p=document.getElementById("answerPhoto");if(a.classList.contains("visible")){const src=ANSWER_PHOTOS[active.ci+"-"+active.ri];if(src){p.src=src;p.classList.add("visible")}}else{p.classList.remove("visible")}document.getElementById("showAnswer").textContent=a.classList.contains("visible")?"Hide Answer":"Show Answer"};
 document.getElementById("closeClue").onclick=closeClue;
 document.getElementById("addTeam").onclick=()=>{if(teams.length<6){teams.push({name:"Team "+(teams.length+1),score:0});renderTeams()}};
@@ -466,7 +522,7 @@ $('revealNextTeam').onclick=showNextFinalTeam;
 document.getElementById("finalButton").onclick=()=>{
  lastClueScore=null;lastFinalJudgment=null;updateUndoButtons();
  $('finalCategory').textContent=data.final.category;$('finalQuestionCategory').textContent=data.final.category;$('finalQuestion').textContent=data.final.question;$('finalAnswer').textContent=data.final.answer;
- $('finalAnswer').classList.remove('visible');$('finalPhoto').classList.remove('visible');$('finalPhoto').removeAttribute('src');$('showFinalAnswer').disabled=true;$('showFinalAnswer').textContent='Show Correct Answer';$('announceWinners').hidden=true;
+ $('finalAnswer').classList.remove('visible');$('finalPhoto').classList.remove('visible');$('finalPhoto').removeAttribute('src');syncFinalAnswerView();$('showFinalAnswer').disabled=true;$('showFinalAnswer').textContent='Show Correct Answer';$('announceWinners').hidden=true;
  finalStage='intro';finalMaxScores=[];finalOffline=!buzzerRoom;finalWagers={};finalAnswers={};finalRevealOrder=[];finalRevealIndex=0;finalCurrentTeam=null;finalScored=new Set();
  $('finalRevealTeam').textContent='Waiting for all teams to submit…';$('finalRevealText').textContent='';$('finalRevealWager').textContent='';$('revealNextTeam').hidden=false;$('revealNextTeam').textContent='Reveal First Team';$('revealNextTeam').disabled=true;$('scoreFinalCorrect').hidden=true;$('scoreFinalIncorrect').hidden=true;
  $('finalIntro').hidden=false;$('finalWagerStage').hidden=true;$('finalQuestionStage').hidden=true;
@@ -508,8 +564,15 @@ $('manualAnswers').onclick=()=>{
   finalAnswers[i]=raw.trim()||'(No answer)';
  }updateFinalStatus();
 };
-$('showFinalAnswer').onclick=()=>{const a=$('finalAnswer');a.classList.toggle('visible');const p=$('finalPhoto');if(a.classList.contains('visible')&&FINAL_PHOTO){p.src=FINAL_PHOTO;p.classList.add('visible')}else p.classList.remove('visible');$('showFinalAnswer').textContent=a.classList.contains('visible')?'Hide Correct Answer':'Show Correct Answer';updateWinnerButton();};
-function closeFinalRound(){ closeCelebration();$('finalModal').classList.remove('show');lastFinalJudgment=null;updateUndoButtons();sendBuzzer({type:'finalReset'}); }
+function syncFinalAnswerView(){
+ const shown=$('finalAnswer').classList.contains('visible');
+ $('finalModal').classList.toggle('answer-view',shown);
+ $('finalModal').setAttribute('aria-labelledby',shown?'finalAnswer':'finalCategory');
+ $('finalAnswerContent').classList.toggle('has-photo',shown&&$('finalPhoto').classList.contains('visible'));
+ $('showFinalAnswer').textContent=shown?'Back to Results':'Show Correct Answer';
+}
+$('showFinalAnswer').onclick=()=>{const a=$('finalAnswer');a.classList.toggle('visible');const p=$('finalPhoto');if(a.classList.contains('visible')&&FINAL_PHOTO){p.src=FINAL_PHOTO;p.classList.add('visible')}else p.classList.remove('visible');syncFinalAnswerView();updateWinnerButton();};
+function closeFinalRound(){ closeCelebration();$('finalModal').classList.remove('show','answer-view');lastFinalJudgment=null;updateUndoButtons();sendBuzzer({type:'finalReset'}); }
 $('closeFinalQuestion').onclick=closeFinalRound;
 $('closeFinal').onclick=closeFinalRound;
 
@@ -696,7 +759,18 @@ const _originalCloseClue=closeClue;
 closeClue=function(){if(active?.steals&&!active.resolved&&!confirm('There are still teams eligible to steal. End this clue anyway?'))return;if(active)active.openPending=false;timerStop();sendBuzzer({type:'closeBuzzers'});buzzerEnabled=false;buzzerWinner=null;_originalCloseClue();};
 $('closeClue').onclick=closeClue;
 const answerButton=$('showAnswer').onclick;
-$('showAnswer').onclick=()=>{if(active)active.openPending=false;timerStop();sendBuzzer({type:'closeBuzzers'});buzzerEnabled=false;updateHostBuzzerUI();answerButton();};
+function syncClueAnswerView(){
+ const shown=$('modalAnswer').classList.contains('visible');
+ $('clueModal').classList.toggle('answer-view',shown);
+ $('clueModal').setAttribute('aria-labelledby',shown?'modalAnswer':'modalQuestion');
+ $('clueContent').classList.toggle('has-photo',shown&&$('answerPhoto').classList.contains('visible'));
+ $('showAnswer').textContent=shown?'Back to Scoring':'Show Answer';
+}
+$('showAnswer').onclick=()=>{
+ if(!active)return;
+ if(active)active.openPending=false;timerStop();sendBuzzer({type:'closeBuzzers'});buzzerEnabled=false;updateHostBuzzerUI();
+ answerButton();syncClueAnswerView();
+};
 const homeButton=$('homeButton').onclick;
 $('homeButton').onclick=()=>{closeCelebration();timerStop();sendBuzzer({type:'closeBuzzers'});sendBuzzer({type:'finalReset'});homeButton();};
 const _originalRenderTeams=renderTeams;
@@ -720,8 +794,10 @@ function undoClueJudgment(){
  // Reopen the exact clue if it was already closed; only the most recent judgment is reversed.
  if(!active||active.key!==record.clue.key){
   _originalOpenClue(record.clue.ci,record.clue.ri);
-  if(record.answerVisible)answerButton();
  }
+ // Undo returns to the scoring view rather than covering those controls.
+ if($('modalAnswer').classList.contains('visible'))answerButton();
+ syncClueAnswerView();
  used.delete(record.clue.key);
  active={...record.clue,attempted:new Set(record.clue.attempted),resolved:false,undoMode:true,openPending:false};
  buzzerEnabled=false;buzzerWinner=record.winner;
@@ -745,7 +821,7 @@ function undoFinalJudgment(){
  const record=lastFinalJudgment;lastFinalJudgment=null;
  changeScore(record.team,-record.delta);
  finalScored.delete(record.team);finalRevealIndex=record.index;finalCurrentTeam=null;
- $('finalAnswer').classList.remove('visible');$('finalPhoto').classList.remove('visible');$('showFinalAnswer').disabled=true;
+ $('finalAnswer').classList.remove('visible');$('finalPhoto').classList.remove('visible');syncFinalAnswerView();$('showFinalAnswer').disabled=true;
  $('showFinalAnswer').textContent='Show Correct Answer';
  showNextFinalTeam();updateUndoButtons();updateWinnerButton();
 }
